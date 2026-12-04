@@ -98,6 +98,7 @@ public class ProcessGenerator {
     private final KogitoBuildContext context;
     private final String appCanonicalName;
     private String targetTypeName;
+    private String beanName;
 
     private List<CompilationUnit> additionalClasses = new ArrayList<>();
 
@@ -125,6 +126,14 @@ public class ProcessGenerator {
             throw new IllegalArgumentException("Process id '" + typeName + "' is not valid");
         }
 
+    }
+
+    /**
+     * @param beanName the name of the generated process bean. It defaults to the process id.
+     */
+    public ProcessGenerator withBeanName(String beanName) {
+        this.beanName = beanName;
+        return this;
     }
 
     public ProcessExecutableModelGenerator getProcessExecutable() {
@@ -393,7 +402,7 @@ public class ProcessGenerator {
                 .addStatement(new MethodCallExpr("activate")));
 
         if (context.hasDI()) {
-            context.getDependencyInjectionAnnotator().withNamedApplicationComponent(cls, process.getId());
+            context.getDependencyInjectionAnnotator().withNamedApplicationComponent(cls, beanName != null ? beanName : process.getId());
             context.getDependencyInjectionAnnotator().withEagerStartup(cls);
             context.getDependencyInjectionAnnotator().withInjection(constructor);
         }

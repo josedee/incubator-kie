@@ -33,8 +33,14 @@ public class InputModelClassGenerator {
     private String modelFileName;
     private ModelMetaData modelMetaData;
     private String modelClassName;
+    private String schemaId;
 
     public InputModelClassGenerator(KogitoBuildContext context, WorkflowProcess workFlowProcess) {
+        this(context, workFlowProcess, workFlowProcess.getId());
+    }
+
+    public InputModelClassGenerator(KogitoBuildContext context, WorkflowProcess workFlowProcess, String schemaId) {
+        this.schemaId = schemaId;
         String pid = workFlowProcess.getId();
         className = sanitizeClassName(ProcessToExecModelGenerator.extractProcessId(pid) + "ModelInput");
         this.modelClassName = workFlowProcess.getPackageName() + "." + className;
@@ -45,7 +51,7 @@ public class InputModelClassGenerator {
 
     public ModelMetaData generate() {
         // create model class for all variables
-        modelMetaData = ProcessToExecModelGenerator.INSTANCE.generateInputModel(workFlowProcess);
+        modelMetaData = ProcessToExecModelGenerator.INSTANCE.generateInputModel(workFlowProcess, schemaId);
         modelMetaData.setSupportsValidation(context.isValidationSupported());
         modelMetaData.setSupportsOpenApiGeneration(context.isOpenApiSpecSupported());
 

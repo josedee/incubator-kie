@@ -46,4 +46,16 @@ public interface SourceFilesProvider {
      * @return the source file.
      */
     Optional<SourceFile> getProcessSourceFile(String processId);
+
+    /**
+     * Returns the source file of a specific version of the process. When no source file is registered for that
+     * version, this falls back to {@link #getProcessSourceFile(String)}.
+     *
+     * @param processId the process identifier
+     * @param version the process version, may be null
+     * @return the source file.
+     */
+    default Optional<SourceFile> getProcessSourceFile(String processId, String version) {
+        return getProcessSourceFile(processId);
+    }
 }

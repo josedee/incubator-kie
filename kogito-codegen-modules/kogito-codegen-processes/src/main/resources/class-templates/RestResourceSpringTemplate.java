@@ -93,7 +93,7 @@ public class $Type$Resource {
     @GetMapping(value = "/schema", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "getResourceSchema_$name$", summary = "$documentation$", description = "$processInstanceDescription$")
     public Map<String, Object> getResourceSchema_$name$() {
-        return JsonSchemaUtil.load(this.getClass().getClassLoader(), process.id());
+        return JsonSchemaUtil.load(this.getClass().getClassLoader(), process.id(), process.version(), null);
     }
 
     @GetMapping(value = "/{id}", produces = MediaType.APPLICATION_JSON_VALUE)

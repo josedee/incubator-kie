@@ -66,6 +66,29 @@ public class JsonSchemaUtil {
         return loadSchema(cl, getJsonSchemaName(processId, taskName));
     }
 
+    /**
+     * Key of the schema of a definition when several versions of the same process id are generated side by side.
+     */
+    public static String versionedSchemaId(String processId, String version) {
+        return processId + "@" + version;
+    }
+
+    /**
+     * Loads the schema of a specific version of a process. Definitions generated with a version-aware schema id have
+     * their own schema, every other definition falls back to the schema named after the process id.
+     */
+    public static Map<String, Object> load(ClassLoader cl, String processId, String version, String taskName) {
+        String versioned = version == null ? null : versionedSchemaId(processId, version);
+        if (versioned != null && exists(cl, taskName == null ? getJsonSchemaName(versioned) : getJsonSchemaName(versioned, taskName))) {
+            return taskName == null ? load(cl, versioned) : load(cl, versioned, taskName);
+        }
+        return taskName == null ? load(cl, processId) : load(cl, processId, taskName);
+    }
+
+    private static boolean exists(ClassLoader cl, String schemaId) {
+        return cl.getResource(pathFor(schemaId)) != null;
+    }
+
     private static Map<String, Object> loadSchema(ClassLoader cl, String schemaId) {
         String jsonFile = pathFor(schemaId);
         try (InputStream in = cl.getResourceAsStream(jsonFile)) {

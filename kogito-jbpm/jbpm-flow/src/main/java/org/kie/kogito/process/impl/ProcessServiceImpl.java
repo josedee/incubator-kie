@@ -303,7 +303,7 @@ public class ProcessServiceImpl implements ProcessService {
                 processInstanceId,
                 workItemId,
                 new Policy[] { policy },
-                JsonSchemaUtil.load(Thread.currentThread().getContextClassLoader(), process.id(), workItemTaskName));
+                JsonSchemaUtil.load(Thread.currentThread().getContextClassLoader(), process.id(), process.version(), workItemTaskName));
     }
 
 }

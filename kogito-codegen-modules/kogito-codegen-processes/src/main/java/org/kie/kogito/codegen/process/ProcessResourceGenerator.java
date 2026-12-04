@@ -95,12 +95,17 @@ public class ProcessResourceGenerator {
     static final String CONFLICTING_REST_PATHS_ERROR_TEMPLATE =
             "Work items in process '%s' resolve to the same REST path '%s' (nodes: %s). Use distinct node names or disable the REST endpoints of the work items";
 
-    private final String relativePath;
+    private String relativePath;
 
     private final KogitoBuildContext context;
-    private final String resourceClazzName;
+    private String resourceClazzName;
     private final String processClazzName;
     private final String processName;
+    // name used in operation ids and method names, differs from processName for the extra resources of a definition
+    private String operationName;
+    private String restPath;
+    private String beanName;
+    private String suffix = "";
     private KogitoWorkflowProcess process;
     private String processId;
     private String dataClazzName;
@@ -130,11 +135,32 @@ public class ProcessResourceGenerator {
         this.process = process;
         this.processId = process.getId();
         this.processName = ConversionUtils.sanitizeToSimpleName(processId);
+        this.operationName = processName;
+        this.restPath = "/" + processName;
+        this.beanName = processId;
         this.resourceClazzName = sanitizeClassName(processName + "Resource");
         this.relativePath = process.getPackageName().replace(".", "/") + "/" + resourceClazzName + ".java";
         this.modelfqcn = modelfqcn;
         this.dataClazzName = modelfqcn.substring(modelfqcn.lastIndexOf('.') + 1);
         this.processClazzName = processfqcn;
+    }
+
+    /**
+     * Binds the resource to a custom bean and REST path, see {@link org.kie.kogito.codegen.api.ProcessCodegenExtension}.
+     *
+     * @param beanName name of the injected process bean
+     * @param restPath root path of the resource, starting with {@code /}
+     * @param suffix empty for the primary resource. Otherwise it makes the class name, the operation ids and the task
+     *        model factory unique
+     */
+    public ProcessResourceGenerator withRestResource(String beanName, String restPath, String suffix) {
+        this.beanName = beanName;
+        this.restPath = restPath;
+        this.suffix = suffix;
+        this.operationName = processName + suffix;
+        this.resourceClazzName = sanitizeClassName(processName + "Resource" + suffix);
+        this.relativePath = process.getPackageName().replace(".", "/") + "/" + resourceClazzName + ".java";
+        return this;
     }
 
     public ProcessResourceGenerator withWorkItems(List<WorkItemModelMetaData> userTasks) {
@@ -211,7 +237,7 @@ public class ProcessResourceGenerator {
         taskModelFactoryUnit = parse(this.getClass().getResourceAsStream("/class-templates/TaskModelFactoryTemplate" +
                 ".java"));
         String taskModelFactorySimpleClassName =
-                sanitizeClassName(ProcessToExecModelGenerator.extractProcessId(processId) + "_" + "TaskModelFactory");
+                sanitizeClassName(ProcessToExecModelGenerator.extractProcessId(processId) + suffix + "_" + "TaskModelFactory");
         taskModelFactoryUnit.setPackageDeclaration(process.getPackageName());
         taskModelFactoryClassName = process.getPackageName() + "." + taskModelFactorySimpleClassName;
         ClassOrInterfaceDeclaration taskModelFactoryClass =
@@ -235,7 +261,7 @@ public class ProcessResourceGenerator {
 
         if (context.hasDI()) {
             template.findAll(FieldDeclaration.class,
-                    CodegenUtils::isProcessField).forEach(fd -> context.getDependencyInjectionAnnotator().withNamedInjection(fd, processId));
+                    CodegenUtils::isProcessField).forEach(fd -> context.getDependencyInjectionAnnotator().withNamedInjection(fd, beanName));
         } else {
             template.findAll(FieldDeclaration.class,
                     CodegenUtils::isProcessField).forEach(this::initializeProcessField);
@@ -245,7 +271,7 @@ public class ProcessResourceGenerator {
         if ((!startable && !dynamic) || !isPublic()) {
             Optional<MethodDeclaration> createResourceMethod =
                     template.findFirst(MethodDeclaration.class).filter(md -> md.getNameAsString().equals(
-                            "createResource_" + processName));
+                            "createResource_" + operationName));
             createResourceMethod.ifPresent(template::remove);
         }
 
@@ -563,7 +589,8 @@ public class ProcessResourceGenerator {
                 .getOrDefault("customDescription", "")
                 .toString();
         String interpolated =
-                s.replace("$name$", processName)
+                s.replace("/$name$", restPath)
+                        .replace("$name$", operationName)
                         .replace("$id$", processId)
                         .replace("$documentation$", documentation)
                         .replace("$processInstanceDescription$", processInstanceDescription);
@@ -584,7 +611,7 @@ public class ProcessResourceGenerator {
     private void interpolateMethods(MethodDeclaration m) {
         SimpleName methodName = m.getName();
         String interpolated =
-                methodName.asString().replace("$name$", sanitizeJavaName(processName));
+                methodName.asString().replace("$name$", sanitizeJavaName(operationName));
         m.setName(interpolated);
     }
 

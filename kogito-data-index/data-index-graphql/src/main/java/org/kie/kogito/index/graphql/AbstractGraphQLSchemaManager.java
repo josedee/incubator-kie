@@ -320,7 +320,7 @@ public abstract class AbstractGraphQLSchemaManager implements GraphQLSchemaManag
         ProcessInstance pi = env.getSource();
         ProcessDefinition pd = cacheService.getProcessDefinitionStorage().get(new ProcessDefinitionKey(pi.getProcessId(), pi.getVersion()));
         if (pd == null) {
-            return dataIndexApiExecutor.getProcessDefinitionSourceFileContent(getServiceUrl(pi.getEndpoint(), pi.getProcessId()), pi.getProcessId());
+            return dataIndexApiExecutor.getProcessDefinitionSourceFileContent(getServiceUrl(pi.getEndpoint(), pi.getProcessId()), pi.getProcessId(), pi.getVersion());
         } else {
             return getProcessDefinitionSource(pd);
         }
@@ -352,7 +352,7 @@ public abstract class AbstractGraphQLSchemaManager implements GraphQLSchemaManag
         if (pd == null) {
             return CompletableFuture.completedFuture(null);
         } else if (pd.getSource() == null) {
-            return dataIndexApiExecutor.getProcessDefinitionSourceFileContent(getServiceUrl(pd.getEndpoint(), pd.getId()), pd.getId());
+            return dataIndexApiExecutor.getProcessDefinitionSourceFileContent(getServiceUrl(pd.getEndpoint(), pd.getId()), pd.getId(), pd.getVersion());
         } else {
             return CompletableFuture.completedFuture(pd.getSource());
         }

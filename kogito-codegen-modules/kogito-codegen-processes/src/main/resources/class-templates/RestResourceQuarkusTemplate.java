@@ -135,7 +135,7 @@ public class $Type$Resource {
     @Produces(MediaType.APPLICATION_JSON)
     @Operation(operationId = "getResourceSchema_$name$", summary = "$documentation$", description = "$processInstanceDescription$")
     public Map<String, Object> getResourceSchema_$name$() {
-        return JsonSchemaUtil.load(this.getClass().getClassLoader(), process.id());
+        return JsonSchemaUtil.load(this.getClass().getClassLoader(), process.id(), process.version(), null);
     }
 
     @GET

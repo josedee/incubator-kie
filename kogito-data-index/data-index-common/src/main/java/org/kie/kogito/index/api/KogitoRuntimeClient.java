@@ -48,6 +48,14 @@ public interface KogitoRuntimeClient {
 
     CompletableFuture<String> getProcessDefinitionSourceFileContent(String serviceURL, String processId);
 
+    /**
+     * Source of a specific version of a process definition. Implementations that cannot tell versions apart
+     * return the source of the process id.
+     */
+    default CompletableFuture<String> getProcessDefinitionSourceFileContent(String serviceURL, String processId, String version) {
+        return getProcessDefinitionSourceFileContent(serviceURL, processId);
+    }
+
     CompletableFuture<List<Node>> getProcessDefinitionNodes(String serviceURL, String processId);
 
     CompletableFuture<String> triggerNodeInstance(String serviceURL, ProcessInstance processInstance, String nodeDefinitionId);

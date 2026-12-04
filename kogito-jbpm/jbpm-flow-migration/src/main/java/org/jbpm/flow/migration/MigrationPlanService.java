@@ -122,8 +122,11 @@ public class MigrationPlanService {
             return null;
         }
 
-        // target process not matching version
-        org.kie.kogito.process.Process<? extends Model> process = processes.processById(targetDefinition.getProcessId());
+        // target process not matching version. With several versions of the process deployed, the target is looked up by its version
+        org.kie.kogito.process.Process<? extends Model> process = processes.processById(targetDefinition.getProcessId(), targetDefinition.getProcessVersion());
+        if (process == null) {
+            return null;
+        }
         ProcessDefinitionMigrationPlan targetDeployed =
                 new ProcessDefinitionMigrationPlan(process.id(), process.version());
 

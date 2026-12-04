@@ -50,7 +50,12 @@ public class ProcessJobExecutor implements JobExecutor {
         ProcessJobDescription processJobDescription = (ProcessJobDescription) JobDetailsHelper.extractJobDescription(jobDetails);
 
         UnitOfWorkExecutor.executeInUnitOfWork(uom, () -> {
-            Process processDefinition = processes.processById(processJobDescription.processId());
+            // the timer belongs to the definition that declared it, which matters when several versions share an id
+            Process processDefinition = processes.processById(processJobDescription.processId(), processJobDescription.processVersion());
+            if (processDefinition == null) {
+                // that version is no longer deployed (for example after an upgrade): keep the previous behaviour
+                processDefinition = processes.processById(processJobDescription.processId());
+            }
             if (processDefinition == null) {
                 return null;
             }

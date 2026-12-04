@@ -47,6 +47,7 @@ public class MigrationPlanServiceTest {
 
         processB = Mockito.mock(org.kie.kogito.process.Process.class);
         when(processes.processById("process_B")).thenReturn(processB);
+        when(processes.processById("process_B", "2")).thenReturn(processB);
         when(processB.id()).thenReturn("process_B");
         when(processB.version()).thenReturn("2");
     }

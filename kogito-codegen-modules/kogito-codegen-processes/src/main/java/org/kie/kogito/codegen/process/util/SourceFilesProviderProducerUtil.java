@@ -77,18 +77,22 @@ public class SourceFilesProviderProducerUtil {
 
         initBody.remove(statementTemplate);
 
-        workflows.forEach((id, workflowProcess) -> {
+        // the map key may be a definition key that includes the version, the source file is registered by the real process id
+        workflows.values().forEach(workflowProcess -> {
             Statement newProcessSourceStatement = statementTemplate.clone();
             String resourcePath = getResourceRelativePath(context, workflowProcess.getResource());
+            String id = workflowProcess.getId();
+            String version = workflowProcess.getVersion() == null ? "" : workflowProcess.getVersion();
             newProcessSourceStatement.findAll(StringLiteralExpr.class)
-                    .forEach(stringLiteralExpr -> interpolateStrings(stringLiteralExpr, id, resourcePath));
+                    .forEach(stringLiteralExpr -> interpolateStrings(stringLiteralExpr, id, version, resourcePath));
             initBody.addStatement(newProcessSourceStatement);
         });
     }
 
-    private static void interpolateStrings(StringLiteralExpr stringLiteral, String id, String resourcePath) {
+    private static void interpolateStrings(StringLiteralExpr stringLiteral, String id, String version, String resourcePath) {
         String stringValue = stringLiteral.getValue();
         String interpolated = stringValue.replace("$processId$", id);
+        interpolated = interpolated.replace("$processVersion$", version);
         interpolated = interpolated.replace("$sourcePath$", resourcePath);
         stringLiteral.setString(interpolated);
     }

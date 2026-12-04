@@ -121,7 +121,7 @@ public class $Type$Resource {
 
     @GetMapping(value = "$taskName$/schema", produces = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, Object> getSchema() {
-        return JsonSchemaUtil.load(this.getClass().getClassLoader(), process.id(), "$taskName$");
+        return JsonSchemaUtil.load(this.getClass().getClassLoader(), process.id(), process.version(), "$taskName$");
     }
 
     @GetMapping(value = "/{id}/$taskName$/{taskId}/schema", produces = MediaType.APPLICATION_JSON_VALUE)

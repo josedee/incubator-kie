@@ -66,8 +66,7 @@ public class ProcessDefinitionEventRegistry {
 
     public void register(Processes processes) {
         EventBatch eventBatch = new ProcessEventBatch();
-        processes.processIds().stream()
-                .map(processes::processById)
+        processes.definitions().stream()
                 .map(mapProcessDefinition(app.config().addons().availableAddons(), serviceUrl))
                 .forEach(process -> {
                     LOGGER.debug("Registering process definition with id: {}", process.getId());
@@ -100,7 +99,7 @@ public class ProcessDefinitionEventRegistry {
                     .setAnnotations(annotations)
                     .setDescription(description)
                     .setMetadata(metadata);
-            sourceFilesProvider.flatMap(provider -> provider.getProcessSourceFile(p.id())).map(this::readSourceFile).ifPresentOrElse(builder::setSource,
+            sourceFilesProvider.flatMap(provider -> provider.getProcessSourceFile(p.id(), p.version())).map(this::readSourceFile).ifPresentOrElse(builder::setSource,
                     () -> LOGGER.warn("Not source found for process id {}", p.id()));
             return ProcessDefinitionDataEvent.builder().data(builder.build()).build();
         };

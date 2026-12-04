@@ -97,7 +97,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> abortProcessInstance(String serviceURL, ProcessInstance processInstance) {
-        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getId(), pInstance -> {
+        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getProcessVersion(), processInstance.getId(), pInstance -> {
             pInstance.abort();
 
             if (pInstance.status() == org.kie.kogito.process.ProcessInstance.STATE_ERROR) {
@@ -110,7 +110,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> retryProcessInstance(String serviceURL, ProcessInstance processInstance) {
-        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getId(), pInstance -> {
+        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getProcessVersion(), processInstance.getId(), pInstance -> {
             pInstance.error().get().retrigger();
 
             if (pInstance.status() == org.kie.kogito.process.ProcessInstance.STATE_ERROR) {
@@ -123,7 +123,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> skipProcessInstance(String serviceURL, ProcessInstance processInstance) {
-        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getId(), pInstance -> {
+        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getProcessVersion(), processInstance.getId(), pInstance -> {
             pInstance.error().get().skip();
 
             if (pInstance.status() == org.kie.kogito.process.ProcessInstance.STATE_ERROR) {
@@ -136,7 +136,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> updateProcessInstanceVariables(String serviceURL, ProcessInstance processInstance, String variables) {
-        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getId(), pInstance -> {
+        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getProcessVersion(), processInstance.getId(), pInstance -> {
             try {
                 Model model = (Model) convertValue(fromString(variables), pInstance.variables().getClass());
 
@@ -165,10 +165,15 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> getProcessDefinitionSourceFileContent(String serviceURL, String processId) {
+        return getProcessDefinitionSourceFileContent(serviceURL, processId, null);
+    }
+
+    @Override
+    public CompletableFuture<String> getProcessDefinitionSourceFileContent(String serviceURL, String processId, String version) {
         if (sourceFilesProvider == null) {
             return CompletableFuture.completedFuture(null);
         }
-        return CompletableFuture.supplyAsync(() -> sourceFilesProvider.getProcessSourceFile(processId)
+        return CompletableFuture.supplyAsync(() -> sourceFilesProvider.getProcessSourceFile(processId, version)
                 .map(sourceFile -> {
                     try {
                         return sourceFile.readContents();
@@ -203,7 +208,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
     @Override
     public CompletableFuture<List<Timer>> getProcessInstanceTimers(String serviceUrl, ProcessInstance processInstance) {
 
-        Process<?> process = processes != null ? processes.processById(processInstance.getProcessId()) : null;
+        Process<?> process = processes != null ? processes.processById(processInstance.getProcessId(), processInstance.getProcessVersion()) : null;
 
         if (process == null) {
             throw new DataIndexServiceException(
@@ -233,7 +238,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> triggerNodeInstance(String serviceURL, ProcessInstance processInstance, String nodeDefinitionId) {
-        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getId(), pInstance -> {
+        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getProcessVersion(), processInstance.getId(), pInstance -> {
             pInstance.triggerNode(nodeDefinitionId);
 
             if (pInstance.status() == org.kie.kogito.process.ProcessInstance.STATE_ERROR) {
@@ -247,7 +252,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> retriggerNodeInstance(String serviceURL, ProcessInstance processInstance, String nodeInstanceId) {
-        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getId(), pInstance -> {
+        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getProcessVersion(), processInstance.getId(), pInstance -> {
             pInstance.retriggerNodeInstance(nodeInstanceId);
 
             if (pInstance.status() == org.kie.kogito.process.ProcessInstance.STATE_ERROR) {
@@ -261,7 +266,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> cancelNodeInstance(String serviceURL, ProcessInstance processInstance, String nodeInstanceId) {
-        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getId(), pInstance -> {
+        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getProcessVersion(), processInstance.getId(), pInstance -> {
             pInstance.cancelNodeInstance(nodeInstanceId);
 
             if (pInstance.status() == org.kie.kogito.process.ProcessInstance.STATE_ERROR) {
@@ -314,8 +319,8 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
         return throwUnsupportedException();
     }
 
-    private <T> T executeOnProcessInstance(String processId, String processInstanceId, Function<org.kie.kogito.process.ProcessInstance<?>, T> supplier) {
-        Process<?> process = processes != null ? processes.processById(processId) : null;
+    private <T> T executeOnProcessInstance(String processId, String processVersion, String processInstanceId, Function<org.kie.kogito.process.ProcessInstance<?>, T> supplier) {
+        Process<?> process = processes != null ? processes.processById(processId, processVersion) : null;
 
         if (process == null) {
             throw new DataIndexServiceException(String.format("Unable to find Process instance with id %s to perform the operation requested", processInstanceId));
@@ -333,7 +338,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<JsonNode> executeProcessInstance(ProcessDefinition definition, ExecuteArgs args) {
-        Process<?> process = processes != null ? processes.processById(definition.getId()) : null;
+        Process<?> process = processes != null ? processes.processById(definition.getId(), definition.getVersion()) : null;
         if (process == null) {
             throw new DataIndexServiceException(String.format("Unable to find Process  with id %s to perform the operation requested", definition.getId()));
         }
@@ -346,7 +351,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> rescheduleNodeInstanceSla(String serviceURL, ProcessInstance processInstance, String nodeInstanceId, ZonedDateTime expirationTime) {
-        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getId(), pInstance -> {
+        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getProcessVersion(), processInstance.getId(), pInstance -> {
             pInstance.updateNodeInstanceSla(nodeInstanceId, expirationTime);
             return "Updated SLA of node instance " + nodeInstanceId;
         }));
@@ -354,7 +359,7 @@ public class KogitoAddonRuntimeClient extends KogitoRuntimeCommonClient implemen
 
     @Override
     public CompletableFuture<String> rescheduleProcessInstanceSla(String serviceURL, ProcessInstance processInstance, ZonedDateTime expirationTime) {
-        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getId(), pInstance -> {
+        return CompletableFuture.completedFuture(executeOnProcessInstance(processInstance.getProcessId(), processInstance.getProcessVersion(), processInstance.getId(), pInstance -> {
             pInstance.updateProcessInstanceSla(expirationTime);
             return "Updated SLA of process instance " + processInstance.getId();
         }));

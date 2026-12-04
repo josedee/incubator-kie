@@ -122,7 +122,7 @@ public class $Type$Resource {
     @Path("$taskName$/schema")
     @Produces(MediaType.APPLICATION_JSON)
     public Map<String, Object> getSchema() {
-        return JsonSchemaUtil.load(this.getClass().getClassLoader(), process.id(), "$taskName$");
+        return JsonSchemaUtil.load(this.getClass().getClassLoader(), process.id(), process.version(), "$taskName$");
     }
 
     @GET

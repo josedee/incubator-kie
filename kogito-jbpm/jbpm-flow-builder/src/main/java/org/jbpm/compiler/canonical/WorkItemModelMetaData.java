@@ -101,6 +101,7 @@ public abstract class WorkItemModelMetaData {
 
     protected final String taskName;
     protected final String processId;
+    private String schemaId;
     private final String packageName;
     protected final VariableScope processVariableScope;
     protected Work work;
@@ -122,6 +123,7 @@ public abstract class WorkItemModelMetaData {
     protected WorkItemModelMetaData(String taskName, String classKey, String processId, String packageName, VariableScope processVariableScope) {
         this.taskName = taskName;
         this.processId = processId;
+        this.schemaId = processId;
         this.packageName = packageName;
         this.processVariableScope = processVariableScope;
 
@@ -331,8 +333,15 @@ public abstract class WorkItemModelMetaData {
         return work != null ? work.getName() : null;
     }
 
+    /**
+     * @param schemaId name that, with the task name, names the JSON schema of the task. It defaults to the process id.
+     */
+    public void setSchemaId(String schemaId) {
+        this.schemaId = schemaId;
+    }
+
     private void addUserTaskAnnotation(ClassOrInterfaceDeclaration modelClass) {
-        modelClass.addAndGetAnnotation(UserTask.class).addPair("taskName", new StringLiteralExpr(taskName)).addPair("processName", new StringLiteralExpr(processId));
+        modelClass.addAndGetAnnotation(UserTask.class).addPair("taskName", new StringLiteralExpr(taskName)).addPair("processName", new StringLiteralExpr(schemaId));
     }
 
     private void addUserTaskParamAnnotation(FieldDeclaration fd, UserTaskParam.ParamType paramType) {

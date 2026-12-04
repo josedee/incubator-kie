@@ -27,12 +27,14 @@ import org.jbpm.ruleflow.core.Metadata;
 import org.jbpm.workflow.core.Node;
 import org.jbpm.workflow.core.WorkflowProcess;
 import org.kie.kogito.Application;
+import org.kie.kogito.Model;
 import org.kie.kogito.internal.process.runtime.KogitoNodeInstance;
 import org.kie.kogito.internal.process.runtime.KogitoWorkflowProcess;
 import org.kie.kogito.process.Process;
 import org.kie.kogito.process.ProcessError;
 import org.kie.kogito.process.ProcessInstance;
 import org.kie.kogito.process.ProcessInstanceExecutionException;
+import org.kie.kogito.process.ProcessInstanceReadMode;
 import org.kie.kogito.process.Processes;
 import org.kie.kogito.process.WorkItem;
 import org.kie.kogito.process.impl.AbstractProcess;
@@ -230,12 +232,34 @@ public abstract class BaseProcessInstanceManagementResource<T> implements Proces
     /*
      * Helper methods
      */
+    /**
+     * Resolves the definition that owns the instance. The request only carries the process id, and an instance stays bound to the
+     * version that created it, so when several versions share the id every one of them is searched, not only the default one.
+     * When no version owns the instance, the default definition is returned so callers report the instance as not found.
+     */
+    private Process<?> resolveProcess(String processId, String processInstanceId) {
+        Process<? extends Model> defaultDefinition = processes.get().processById(processId);
+        if (defaultDefinition == null) {
+            return null;
+        }
+        List<Process<? extends Model>> versions = processes.get().processes().stream()
+                .filter(candidate -> processId.equals(candidate.id()))
+                .collect(Collectors.toList());
+        if (versions.size() <= 1) {
+            return defaultDefinition;
+        }
+        return versions.stream()
+                .filter(candidate -> candidate.instances().findById(processInstanceId, ProcessInstanceReadMode.READ_ONLY).isPresent())
+                .findFirst()
+                .orElse(defaultDefinition);
+    }
+
     private T executeOnInstanceInError(String processId, String processInstanceId, Function<ProcessInstance<?>, T> supplier) {
         if (processId == null || processInstanceId == null) {
             return badRequestResponse(PROCESS_AND_INSTANCE_REQUIRED);
         }
 
-        Process<?> process = processes.get().processById(processId);
+        Process<?> process = resolveProcess(processId, processInstanceId);
         if (process == null) {
             return notFoundResponse(String.format(PROCESS_NOT_FOUND, processId));
         }
@@ -261,7 +285,7 @@ public abstract class BaseProcessInstanceManagementResource<T> implements Proces
             return badRequestResponse(PROCESS_AND_INSTANCE_REQUIRED);
         }
 
-        Process<?> process = processes.get().processById(processId);
+        Process<?> process = resolveProcess(processId, processInstanceId);
         if (process == null) {
             return notFoundResponse(String.format(PROCESS_NOT_FOUND, processId));
         }

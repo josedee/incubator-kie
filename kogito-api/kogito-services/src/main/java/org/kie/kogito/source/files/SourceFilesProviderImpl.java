@@ -32,8 +32,21 @@ public final class SourceFilesProviderImpl implements SourceFilesProvider {
 
     private final Map<String, Collection<SourceFile>> sourceFiles = new HashMap<>();
 
+    private final Map<String, SourceFile> versionedSourceFiles = new HashMap<>();
+
     public void addSourceFile(String id, SourceFile sourceFile) {
         sourceFiles.computeIfAbsent(id, k -> new HashSet<>()).add(sourceFile);
+    }
+
+    public void addSourceFile(String id, String version, SourceFile sourceFile) {
+        addSourceFile(id, sourceFile);
+        if (version != null && !version.isEmpty()) {
+            versionedSourceFiles.putIfAbsent(versionedKey(id, version), sourceFile);
+        }
+    }
+
+    private static String versionedKey(String id, String version) {
+        return id + "@" + version;
     }
 
     @Override
@@ -54,6 +67,17 @@ public final class SourceFilesProviderImpl implements SourceFilesProvider {
         return getProcessSourceFiles(processId).stream()
                 .filter(this::isValidDefinitionSource)
                 .findFirst();
+    }
+
+    @Override
+    public Optional<SourceFile> getProcessSourceFile(String processId, String version) {
+        if (version != null) {
+            SourceFile versioned = versionedSourceFiles.get(versionedKey(processId, version));
+            if (versioned != null && isValidDefinitionSource(versioned)) {
+                return Optional.of(versioned);
+            }
+        }
+        return getProcessSourceFile(processId);
     }
 
     private boolean isValidDefinitionSource(SourceFile sourceFile) {

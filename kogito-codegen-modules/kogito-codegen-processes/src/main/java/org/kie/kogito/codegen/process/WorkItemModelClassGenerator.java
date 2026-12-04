@@ -27,15 +27,21 @@ import org.kie.api.definition.process.WorkflowProcess;
 public class WorkItemModelClassGenerator {
 
     private final WorkflowProcess workFlowProcess;
+    private final String schemaId;
     private List<WorkItemModelMetaData> modelMetaData;
 
     public WorkItemModelClassGenerator(WorkflowProcess workFlowProcess) {
+        this(workFlowProcess, workFlowProcess.getId());
+    }
+
+    public WorkItemModelClassGenerator(WorkflowProcess workFlowProcess, String schemaId) {
         this.workFlowProcess = workFlowProcess;
+        this.schemaId = schemaId;
     }
 
     public List<WorkItemModelMetaData> generate() {
         // create model class for all variables
-        modelMetaData = ProcessToExecModelGenerator.INSTANCE.generateWorkItemModel(workFlowProcess);
+        modelMetaData = ProcessToExecModelGenerator.INSTANCE.generateWorkItemModel(workFlowProcess, schemaId);
         return modelMetaData;
     }
 

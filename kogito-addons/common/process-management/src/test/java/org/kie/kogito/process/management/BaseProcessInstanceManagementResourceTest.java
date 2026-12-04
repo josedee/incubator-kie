@@ -34,6 +34,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.kie.kogito.Application;
 import org.kie.kogito.process.ProcessError;
 import org.kie.kogito.process.ProcessInstance;
+import org.kie.kogito.process.ProcessInstanceReadMode;
 import org.kie.kogito.process.ProcessInstances;
 import org.kie.kogito.process.Processes;
 import org.kie.kogito.process.WorkItem;
@@ -355,5 +356,26 @@ class BaseProcessInstanceManagementResourceTest {
     void testGetProcessInstanceTimers() {
         Object response = tested.doGetProcessInstanceTimers(PROCESS_ID, PROCESS_INSTANCE_ID);
         verify(processInstance, times(1)).timers();
+    }
+
+    @Test
+    void testInstanceOfNonDefaultVersionIsFoundWhenSeveralVersionsShareTheId(@Mock WorkItem workItem) {
+        // 'process' is the default definition and does not own the instance; 'otherVersion' does
+        AbstractProcess otherVersion = org.mockito.Mockito.mock(AbstractProcess.class);
+        ProcessInstances otherInstances = org.mockito.Mockito.mock(ProcessInstances.class);
+        when(otherVersion.id()).thenReturn(PROCESS_ID);
+        when(otherVersion.instances()).thenReturn(otherInstances);
+        when(otherInstances.findById(PROCESS_INSTANCE_ID, ProcessInstanceReadMode.READ_ONLY)).thenReturn(Optional.of(processInstance));
+        when(otherInstances.findById(PROCESS_INSTANCE_ID)).thenReturn(Optional.of(processInstance));
+        when(instances.findById(PROCESS_INSTANCE_ID, ProcessInstanceReadMode.READ_ONLY)).thenReturn(Optional.empty());
+        when(processes.processes()).thenReturn(List.of(process, otherVersion));
+        when(processInstance.workItems()).thenReturn(singletonList(workItem));
+
+        Object response = tested.doGetWorkItemsInProcessInstance(PROCESS_ID, PROCESS_INSTANCE_ID);
+
+        assertThat(response).isInstanceOf(List.class);
+        assertThat(((List) response).get(0)).isEqualTo(workItem);
+        verify(otherInstances).findById(PROCESS_INSTANCE_ID);
+        verify(instances, times(0)).findById(PROCESS_INSTANCE_ID);
     }
 }

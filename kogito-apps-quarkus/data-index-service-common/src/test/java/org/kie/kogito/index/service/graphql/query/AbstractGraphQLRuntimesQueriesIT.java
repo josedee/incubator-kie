@@ -63,6 +63,7 @@ import static org.kie.kogito.index.test.TestUtils.getProcessInstance;
 import static org.kie.kogito.index.test.TestUtils.getUserTaskAttachmentEvent;
 import static org.kie.kogito.index.test.TestUtils.getUserTaskCloudEvent;
 import static org.kie.kogito.index.test.TestUtils.getUserTaskCommentEvent;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -219,7 +220,7 @@ public abstract class AbstractGraphQLRuntimesQueriesIT {
 
         checkOkResponse("{ \"query\" : \"query { ProcessInstances (where: { id: {equal: \\\"" + processInstanceId + "\\\"}}) {source} }\" }");
 
-        verify(dataIndexApiClient).getProcessDefinitionSourceFileContent(eq("http://localhost:8080"), eq(processId));
+        verify(dataIndexApiClient).getProcessDefinitionSourceFileContent(eq("http://localhost:8080"), eq(processId), any());
     }
 
     @Test

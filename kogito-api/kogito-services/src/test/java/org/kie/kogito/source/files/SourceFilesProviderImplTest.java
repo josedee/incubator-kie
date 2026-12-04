@@ -83,4 +83,26 @@ class SourceFilesProviderImplTest {
         //invalid process
         assertThat(sourceFilesProvider.getProcessSourceFile("invalidProcess")).isEmpty();
     }
+
+    @Test
+    void getSourceFileOfEachVersionOfTheSameProcessId() {
+        SourceFile v1 = new SourceFile("hiring_1.bpmn");
+        SourceFile v2 = new SourceFile("hiring_2.bpmn");
+        sourceFilesProvider.addSourceFile("hiring", "1.0.0", v1);
+        sourceFilesProvider.addSourceFile("hiring", "2.1.0", v2);
+
+        assertThat(sourceFilesProvider.getProcessSourceFile("hiring", "1.0.0")).contains(v1);
+        assertThat(sourceFilesProvider.getProcessSourceFile("hiring", "2.1.0")).contains(v2);
+        assertThat(sourceFilesProvider.getProcessSourceFiles("hiring")).containsExactlyInAnyOrder(v1, v2);
+    }
+
+    @Test
+    void getSourceFileOfUnknownVersionFallsBackToTheProcessId() {
+        SourceFile source = new SourceFile("hiring.bpmn");
+        sourceFilesProvider.addSourceFile("hiring", source);
+
+        assertThat(sourceFilesProvider.getProcessSourceFile("hiring", "3.0")).contains(source);
+        assertThat(sourceFilesProvider.getProcessSourceFile("hiring", null)).contains(source);
+        assertThat(sourceFilesProvider.getProcessSourceFile("other", "1")).isEmpty();
+    }
 }

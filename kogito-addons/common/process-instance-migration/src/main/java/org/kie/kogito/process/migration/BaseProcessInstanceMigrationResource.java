@@ -20,10 +20,12 @@ package org.kie.kogito.process.migration;
 
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import org.kie.kogito.Application;
 import org.kie.kogito.Model;
 import org.kie.kogito.process.Process;
+import org.kie.kogito.process.ProcessInstanceReadMode;
 import org.kie.kogito.process.Processes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,7 +49,7 @@ public abstract class BaseProcessInstanceMigrationResource<T> implements Process
 
     public T doMigrateInstance(String processId, ProcessMigrationSpec migrationSpec, String processInstanceId) {
         try {
-            Process<? extends Model> process = processes.get().processById(processId);
+            Process<? extends Model> process = resolveOwner(processId, processInstanceId);
             process.instances().migrateProcessInstances(migrationSpec.getTargetProcessId(), migrationSpec.getTargetProcessVersion(), processInstanceId);
             Map<String, Object> message = new HashMap<>();
             message.put("message", processInstanceId + " instance migrated");
@@ -61,8 +63,10 @@ public abstract class BaseProcessInstanceMigrationResource<T> implements Process
 
     public T doMigrateAllInstances(String processId, ProcessMigrationSpec migrationSpec) {
         try {
-            Process<? extends Model> process = processes.get().processById(processId);
-            long numberOfProcessInstanceMigrated = process.instances().migrateAll(migrationSpec.getTargetProcessId(), migrationSpec.getTargetProcessVersion());
+            long numberOfProcessInstanceMigrated = 0;
+            for (Process<? extends Model> source : migrationSources(processId, migrationSpec)) {
+                numberOfProcessInstanceMigrated += source.instances().migrateAll(migrationSpec.getTargetProcessId(), migrationSpec.getTargetProcessVersion());
+            }
             Map<String, Object> message = new HashMap<>();
             message.put("message", "All instances migrated");
             message.put("numberOfProcessInstanceMigrated", numberOfProcessInstanceMigrated);
@@ -71,6 +75,43 @@ public abstract class BaseProcessInstanceMigrationResource<T> implements Process
             logger.error("An exception occurred during migration of process instances. ", e);
             return badRequestResponse("An exception occurred during migration of process instances. Please check the logs for more information.");
         }
+    }
+
+    /**
+     * The request carries only the process id. An instance stays bound to the version that created it, so when several versions
+     * share the id, the source is the version that owns the instance. Falls back to the default definition otherwise.
+     */
+    private Process<? extends Model> resolveOwner(String processId, String processInstanceId) {
+        Process<? extends Model> defaultDefinition = processes.get().processById(processId);
+        List<Process<? extends Model>> versions = versionsOf(processId);
+        if (versions.size() <= 1) {
+            return defaultDefinition;
+        }
+        return versions.stream()
+                .filter(candidate -> candidate.instances().findById(processInstanceId, ProcessInstanceReadMode.READ_ONLY).isPresent())
+                .findFirst()
+                .orElse(defaultDefinition);
+    }
+
+    /**
+     * When several versions share the id, every version except the target is a source. With a single definition the behaviour is
+     * unchanged.
+     */
+    private List<Process<? extends Model>> migrationSources(String processId, ProcessMigrationSpec migrationSpec) {
+        List<Process<? extends Model>> versions = versionsOf(processId);
+        if (versions.size() <= 1) {
+            return List.of(processes.get().processById(processId));
+        }
+        return versions.stream()
+                .filter(candidate -> !(Objects.equals(candidate.id(), migrationSpec.getTargetProcessId())
+                        && Objects.equals(candidate.version(), migrationSpec.getTargetProcessVersion())))
+                .toList();
+    }
+
+    private List<Process<? extends Model>> versionsOf(String processId) {
+        return processes.get().processes().stream()
+                .filter(candidate -> processId.equals(candidate.id()))
+                .collect(Collectors.toList());
     }
 
     protected abstract <R> T buildOkResponse(R body);

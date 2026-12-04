@@ -123,7 +123,7 @@ public class SourceFilesProviderProducerUtilTest {
                     .isEqualTo("addSourceFile");
 
             assertThat(initStatement.getArguments())
-                    .hasSize(2);
+                    .hasSize(3);
 
             String workflowId = initStatement.getArguments().get(0).asStringLiteralExpr().asString();
 
@@ -132,7 +132,7 @@ public class SourceFilesProviderProducerUtilTest {
             assertThat(kogitoWorkflow)
                     .isNotNull();
 
-            ObjectCreationExpr sourceCreationExpr = initStatement.getArguments().get(1).asObjectCreationExpr();
+            ObjectCreationExpr sourceCreationExpr = initStatement.getArguments().get(2).asObjectCreationExpr();
 
             assertThat(sourceCreationExpr.getType().toString())
                     .isEqualTo("SourceFile");

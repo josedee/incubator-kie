@@ -29,6 +29,7 @@ import org.kie.kogito.internal.process.runtime.KogitoProcessInstance;
 import org.kie.kogito.internal.process.runtime.KogitoWorkflowProcess;
 import org.kie.kogito.process.ProcessError;
 import org.kie.kogito.process.ProcessInstance;
+import org.kie.kogito.process.ProcessInstanceReadMode;
 import org.kie.kogito.process.ProcessInstances;
 import org.kie.kogito.process.Processes;
 import org.kie.kogito.process.impl.AbstractProcess;
@@ -140,6 +141,57 @@ public class ProcessInstanceMigrationResourceTest {
         verify(mockInstances).migrateAll(TARGET_PROCESS_ID, TARGET_VERSION);
         verify(mockInstances, times(1)).migrateAll(any(), any());
 
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    @Test
+    public void testMigrateAllInstanceWithSeveralVersionsSkipsTheTargetVersion() {
+        AbstractProcess v1 = mock(AbstractProcess.class);
+        AbstractProcess v2 = mock(AbstractProcess.class);
+        ProcessInstances v1Instances = mock(ProcessInstances.class);
+        ProcessInstances v2Instances = mock(ProcessInstances.class);
+        when(v1.id()).thenReturn(PROCESS_ID);
+        when(v1.version()).thenReturn("1.0");
+        when(v1.instances()).thenReturn(v1Instances);
+        when(v2.id()).thenReturn(PROCESS_ID);
+        when(v2.version()).thenReturn("2.0");
+        when(processes.processes()).thenReturn(java.util.List.of(v1, v2));
+        when(v1Instances.migrateAll(PROCESS_ID, "2.0")).thenReturn(3L);
+
+        ProcessMigrationSpec processMigrationSpec = new ProcessMigrationSpec();
+        processMigrationSpec.setTargetProcessId(PROCESS_ID);
+        processMigrationSpec.setTargetProcessVersion("2.0");
+
+        resource.migrateAllInstances(PROCESS_ID, processMigrationSpec);
+
+        verify(v1Instances).migrateAll(PROCESS_ID, "2.0");
+        verify(v2Instances, never()).migrateAll(any(), any());
+        verify(responseBuilder).status((StatusType) Response.Status.OK);
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    @Test
+    public void testMigrateInstanceUsesTheVersionOwningTheInstance() {
+        AbstractProcess v1 = mock(AbstractProcess.class);
+        AbstractProcess v2 = mock(AbstractProcess.class);
+        ProcessInstances v1Instances = mock(ProcessInstances.class);
+        ProcessInstances v2Instances = mock(ProcessInstances.class);
+        when(v1.id()).thenReturn(PROCESS_ID);
+        when(v1.instances()).thenReturn(v1Instances);
+        when(v2.id()).thenReturn(PROCESS_ID);
+        when(v2.instances()).thenReturn(v2Instances);
+        when(v1Instances.findById(PROCESS_INSTANCE_ID, ProcessInstanceReadMode.READ_ONLY)).thenReturn(Optional.empty());
+        when(v2Instances.findById(PROCESS_INSTANCE_ID, ProcessInstanceReadMode.READ_ONLY)).thenReturn(Optional.of(processInstance));
+        when(processes.processes()).thenReturn(java.util.List.of(v1, v2));
+
+        ProcessMigrationSpec processMigrationSpec = new ProcessMigrationSpec();
+        processMigrationSpec.setTargetProcessId(TARGET_PROCESS_ID);
+        processMigrationSpec.setTargetProcessVersion(TARGET_VERSION);
+
+        resource.migrateInstance(PROCESS_ID, PROCESS_INSTANCE_ID, processMigrationSpec);
+
+        verify(v2Instances).migrateProcessInstances(TARGET_PROCESS_ID, TARGET_VERSION, PROCESS_INSTANCE_ID);
+        verify(v1Instances, never()).migrateProcessInstances(any(), any(), any());
     }
 
     @Test

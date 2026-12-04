@@ -24,22 +24,45 @@ public class Processes implements org.kie.kogito.process.Processes {
     @jakarta.inject.Inject
     jakarta.enterprise.inject.Instance<org.kie.kogito.process.Process<? extends org.kie.kogito.Model>> processes;
 
-    private java.util.Map<String, org.kie.kogito.process.Process<? extends org.kie.kogito.Model>> mappedProcesses = new java.util.HashMap<>();
+    @jakarta.inject.Inject
+    jakarta.enterprise.inject.Instance<org.kie.kogito.process.ProcessDefinitionResolver> definitionResolver;
+
+    private java.util.Map<String, java.util.Map<String, org.kie.kogito.process.Process<? extends org.kie.kogito.Model>>> mappedProcesses = new java.util.HashMap<>();
 
     @jakarta.annotation.PostConstruct
     public void setup() {
         for (org.kie.kogito.process.Process<? extends org.kie.kogito.Model> process : processes) {
-            mappedProcesses.put(process.id(), process);
+            mappedProcesses.computeIfAbsent(process.id(), id -> new java.util.HashMap<>()).put(process.version(), process);
         }
     }
 
     public org.kie.kogito.process.Process<? extends org.kie.kogito.Model> processById(String processId) {
-        return mappedProcesses.get(processId);
+        java.util.Map<String, org.kie.kogito.process.Process<? extends org.kie.kogito.Model>> versions = mappedProcesses.get(processId);
+        if (versions == null || versions.isEmpty()) {
+            return null;
+        }
+        if (versions.size() == 1) {
+            return versions.values().iterator().next();
+        }
+        if (definitionResolver.isResolvable()) {
+            return definitionResolver.get().defaultDefinition(processId, java.util.List.copyOf(versions.values()));
+        }
+        throw new IllegalStateException("Process '" + processId + "' has " + versions.size() + " versions and no " + org.kie.kogito.process.ProcessDefinitionResolver.class.getName() + " to select the default one");
+    }
+
+    public org.kie.kogito.process.Process<? extends org.kie.kogito.Model> processById(String processId, String version) {
+        if (version == null) {
+            return processById(processId);
+        }
+        java.util.Map<String, org.kie.kogito.process.Process<? extends org.kie.kogito.Model>> versions = mappedProcesses.get(processId);
+        return versions == null ? null : versions.get(version);
     }
 
     public java.util.Collection<String> processIds() {
         return mappedProcesses.keySet();
     }
 
-    public java.util.Collection<org.kie.kogito.process.Process<? extends org.kie.kogito.Model>> processes() { return java.util.Set.copyOf(mappedProcesses.values()); }
+    public java.util.Collection<org.kie.kogito.process.Process<? extends org.kie.kogito.Model>> processes() {
+        return mappedProcesses.values().stream().flatMap(versions -> versions.values().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
 }

@@ -140,6 +140,13 @@ public class ProcessToExecModelGenerator {
     }
 
     public ModelMetaData generateInputModel(WorkflowProcess process) {
+        return generateInputModel(process, process.getId());
+    }
+
+    /**
+     * @param schemaId name recorded in the {@link ProcessInput} annotation, which names the generated JSON schema
+     */
+    public ModelMetaData generateInputModel(WorkflowProcess process, String schemaId) {
         String packageName = process.getPackageName();
         String modelName = extractModelClassName(process.getId());
         String name = modelName + "Input";
@@ -151,7 +158,7 @@ public class ProcessToExecModelGenerator {
                 true,
                 "/class-templates/ModelNoIDTemplate.java",
                 new AddMethodConsumer("toModel", modelName, inputVars, false),
-                new AddProcessAnnotation(process.getId()));
+                new AddProcessAnnotation(schemaId));
     }
 
     public ModelMetaData generateOutputModel(WorkflowProcess process) {
@@ -261,6 +268,13 @@ public class ProcessToExecModelGenerator {
      * Human tasks sharing a task name are grouped in a single model, every other work item node has its own model.
      */
     public List<WorkItemModelMetaData> generateWorkItemModel(WorkflowProcess process) {
+        return generateWorkItemModel(process, process.getId());
+    }
+
+    /**
+     * @param schemaId name recorded in the {@code UserTask} annotations, which names the generated JSON schemas
+     */
+    public List<WorkItemModelMetaData> generateWorkItemModel(WorkflowProcess process, String schemaId) {
         String packageName = process.getPackageName();
         Map<String, HumanTaskWorkItemModelMetaData> humanTaskModels = new LinkedHashMap<>();
         List<WorkItemModelMetaData> workItemNodeModels = new ArrayList<>();
@@ -288,6 +302,7 @@ public class ProcessToExecModelGenerator {
 
         List<WorkItemModelMetaData> workItemModels = new ArrayList<>(humanTaskModels.values());
         workItemModels.addAll(workItemNodeModels);
+        workItemModels.forEach(m -> m.setSchemaId(schemaId));
         return workItemModels;
     }
 

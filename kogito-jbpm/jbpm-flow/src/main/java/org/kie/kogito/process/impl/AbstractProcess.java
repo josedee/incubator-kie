@@ -366,7 +366,7 @@ public abstract class AbstractProcess<T extends Model> implements Process<T>, Pr
 
     @Override
     public int hashCode() {
-        return id().hashCode();
+        return Objects.hash(id(), version());
     }
 
     @Override
@@ -378,6 +378,6 @@ public abstract class AbstractProcess<T extends Model> implements Process<T>, Pr
         if (getClass() != obj.getClass())
             return false;
         AbstractProcess other = (AbstractProcess) obj;
-        return Objects.equals(id(), other.id());
+        return Objects.equals(id(), other.id()) && Objects.equals(version(), other.version());
     }
 }

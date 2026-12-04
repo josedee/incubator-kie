@@ -26,9 +26,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -56,6 +58,7 @@ import org.kie.api.io.Resource;
 import org.kie.kogito.KogitoGAV;
 import org.kie.kogito.codegen.api.ApplicationSection;
 import org.kie.kogito.codegen.api.GeneratedInfo;
+import org.kie.kogito.codegen.api.ProcessCodegenExtension;
 import org.kie.kogito.codegen.api.SourceFileCodegenBindEvent;
 import org.kie.kogito.codegen.api.context.ContextAttributesConstants;
 import org.kie.kogito.codegen.api.context.KogitoBuildContext;
@@ -280,21 +283,55 @@ public class ProcessCodegen extends AbstractGenerator {
     }
 
     private final Map<String, KogitoWorkflowProcess> processes;
+    private final Optional<ProcessCodegenExtension> extension;
     private final Set<GeneratedFile> generatedFiles = new HashSet<>();
 
     protected ProcessCodegen(KogitoBuildContext context, Collection<GeneratedInfo<KogitoWorkflowProcess>> processes) {
         super(context, GENERATOR_NAME, new ProcessConfigGenerator(context));
         this.processes = new HashMap<>();
+        this.extension = loadExtension(context);
+        extension.ifPresent(e -> e.init(context, processes.stream().map(GeneratedInfo::info).toList()));
         for (GeneratedInfo<KogitoWorkflowProcess> process : processes) {
-            if (this.processes.containsKey(process.info().getId())) {
+            String key = extension.map(e -> e.definitionKey(process.info())).orElse(process.info().getId());
+            extension.ifPresent(e -> relocate(process.info(), e.packageName(process.info())));
+            if (this.processes.containsKey(key)) {
                 throw new ProcessCodegenException(
                         format("Duplicated item found with id %s. Please review the .%s files",
-                                process.info().getId(),
+                                key,
                                 process.info().getType().toLowerCase()));
             }
             generatedFiles.addAll(process.files());
-            this.processes.put(process.info().getId(), process.info());
+            this.processes.put(key, process.info());
         }
+    }
+
+    private String definitionKeyOf(KogitoWorkflowProcess process) {
+        return extension.map(e -> e.definitionKey(process)).orElse(process.getId());
+    }
+
+    private String schemaIdOf(KogitoWorkflowProcess process) {
+        return extension.map(e -> e.schemaId(process)).orElse(process.getId());
+    }
+
+    private static void relocate(KogitoWorkflowProcess process, String packageName) {
+        if (packageName != null && !packageName.equals(process.getPackageName())) {
+            if (!(process instanceof org.jbpm.process.core.Process jbpmProcess)) {
+                throw new ProcessCodegenException("Cannot change the package of process " + process.getId() + ": unsupported definition type " + process.getClass().getName());
+            }
+            jbpmProcess.setPackageName(packageName);
+        }
+    }
+
+    private static Optional<ProcessCodegenExtension> loadExtension(KogitoBuildContext context) {
+        Iterator<ProcessCodegenExtension> extensions = ServiceLoader.load(ProcessCodegenExtension.class, context.getClassLoader()).iterator();
+        if (!extensions.hasNext()) {
+            return Optional.empty();
+        }
+        ProcessCodegenExtension extension = extensions.next();
+        if (extensions.hasNext()) {
+            throw new ProcessCodegenException("Only one " + ProcessCodegenExtension.class.getName() + " can be registered");
+        }
+        return Optional.of(extension);
     }
 
     public static String defaultWorkItemHandlerConfigClass(String packageName) {
@@ -327,7 +364,7 @@ public class ProcessCodegen extends AbstractGenerator {
         Map<String, ProcessMetaData> processIdToMetadata = new HashMap<>();
 
         // first we generate all the data classes from variable declarations
-        for (WorkflowProcess workFlowProcess : processes.values()) {
+        for (KogitoWorkflowProcess workFlowProcess : processes.values()) {
             if (workFlowProcess instanceof DummyProcess) {
                 continue; // Temporary hack for incubator-kie-issues#2060
             }
@@ -342,22 +379,22 @@ public class ProcessCodegen extends AbstractGenerator {
 
             if (!skipModelGeneration(workFlowProcess)) {
                 ModelClassGenerator mcg = new ModelClassGenerator(context(), workFlowProcess);
-                processIdToModelGenerator.put(workFlowProcess.getId(), mcg);
+                processIdToModelGenerator.put(definitionKeyOf(workFlowProcess), mcg);
 
-                InputModelClassGenerator imcg = new InputModelClassGenerator(context(), workFlowProcess);
-                processIdToInputModelGenerator.put(workFlowProcess.getId(), imcg);
+                InputModelClassGenerator imcg = new InputModelClassGenerator(context(), workFlowProcess, schemaIdOf(workFlowProcess));
+                processIdToInputModelGenerator.put(definitionKeyOf(workFlowProcess), imcg);
 
                 OutputModelClassGenerator omcg = new OutputModelClassGenerator(context(), workFlowProcess);
-                processIdToOutputModelGenerator.put(workFlowProcess.getId(), omcg);
+                processIdToOutputModelGenerator.put(definitionKeyOf(workFlowProcess), omcg);
             }
         }
         // then we generate work items task inputs and outputs if any
-        for (WorkflowProcess workFlowProcess : processes.values()) {
+        for (KogitoWorkflowProcess workFlowProcess : processes.values()) {
             if (workFlowProcess instanceof DummyProcess) {
                 continue; // Temporary hack for incubator-kie-issues#2060
             }
-            WorkItemModelClassGenerator utcg = new WorkItemModelClassGenerator(workFlowProcess);
-            processIdToWorkItemModel.put(workFlowProcess.getId(), utcg.generate());
+            WorkItemModelClassGenerator utcg = new WorkItemModelClassGenerator(workFlowProcess, schemaIdOf(workFlowProcess));
+            processIdToWorkItemModel.put(definitionKeyOf(workFlowProcess), utcg.generate());
         }
 
         // then we can instantiate the exec model generator
@@ -376,7 +413,7 @@ public class ProcessCodegen extends AbstractGenerator {
             String id = workFlowProcess.getId();
             try {
                 ProcessMetaData generate = execModelGen.generate();
-                processIdToMetadata.put(id, generate);
+                processIdToMetadata.put(definitionKeyOf(workFlowProcess), generate);
                 processExecutableModelGenerators.add(execModelGen);
             } catch (RuntimeException e) {
                 throw new ProcessCodegenException(id, packageName, e);
@@ -392,7 +429,7 @@ public class ProcessCodegen extends AbstractGenerator {
             String classPrefix = sanitizeClassName(execModelGen.extractedProcessId());
             KogitoWorkflowProcess workFlowProcess = execModelGen.process();
             ModelClassGenerator modelClassGenerator =
-                    processIdToModelGenerator.getOrDefault(execModelGen.getProcessId(), new ModelClassGenerator(context(), workFlowProcess));
+                    processIdToModelGenerator.getOrDefault(definitionKeyOf(workFlowProcess), new ModelClassGenerator(context(), workFlowProcess));
 
             ProcessGenerator p = new ProcessGenerator(
                     context(),
@@ -401,39 +438,58 @@ public class ProcessCodegen extends AbstractGenerator {
                     classPrefix,
                     modelClassGenerator.className(),
                     applicationCanonicalName());
+            extension.ifPresent(e -> p.withBeanName(e.beanName(workFlowProcess)));
 
             ProcessInstanceGenerator pi = new ProcessInstanceGenerator(
                     workFlowProcess.getPackageName(),
                     classPrefix,
                     modelClassGenerator.generate());
 
-            ProcessMetaData metaData = processIdToMetadata.get(workFlowProcess.getId());
+            ProcessMetaData metaData = processIdToMetadata.get(definitionKeyOf(workFlowProcess));
             List<TriggerMetaData> currentNormalizedTriggers = normalizeTriggers(metaData.getTriggers(), channelsInfo);
             normalizedTriggers.addAll(currentNormalizedTriggers);
 
             //Creating and adding the ResourceGenerator for REST generation
             if (context().hasRest()) {
-                ProcessResourceGenerator processResourceGenerator = new ProcessResourceGenerator(
-                        context(),
-                        workFlowProcess,
-                        modelClassGenerator.className(),
-                        execModelGen.className(),
-                        applicationCanonicalName());
+                List<String> restPaths = extension.map(e -> e.restPaths(workFlowProcess)).orElse(List.of());
+                // without extension, or with a single path, the resource keeps the standard names
+                for (int i = 0; i < Math.max(1, restPaths.size()); i++) {
+                    ProcessResourceGenerator processResourceGenerator = new ProcessResourceGenerator(
+                            context(),
+                            workFlowProcess,
+                            modelClassGenerator.className(),
+                            execModelGen.className(),
+                            applicationCanonicalName());
+                    if (!restPaths.isEmpty()) {
+                        String beanName = extension.get().beanName(workFlowProcess);
+                        // operation ids must be unique in the whole application, so a bean that differs from the process id contributes to the suffix
+                        String beanSuffix = beanName.startsWith(workFlowProcess.getId()) ? beanName.substring(workFlowProcess.getId().length()) : beanName;
+                        String suffix = beanSuffix.isEmpty() ? "" : "_" + beanSuffix.replaceAll("[^A-Za-z0-9_]", "_").replaceAll("^_+", "");
+                        if (i > 0) {
+                            suffix += "_" + restPaths.get(i).replaceAll("[^A-Za-z0-9_]", "_");
+                        }
+                        processResourceGenerator.withRestResource(beanName, restPaths.get(i), suffix);
+                    }
 
-                processResourceGenerator
-                        .withWorkItems(processIdToWorkItemModel.get(workFlowProcess.getId()))
-                        .withSignals(metaData.getSignals())
-                        .withTriggers(metaData.isStartable(), metaData.isDynamic(), metaData.getTriggers())
-                        .withTransaction(isTransactionEnabled(this, context()))
-                        .withFaultTolerance(isFaultToleranceEnabled(context()));
+                    processResourceGenerator
+                            .withWorkItems(processIdToWorkItemModel.get(definitionKeyOf(workFlowProcess)))
+                            .withSignals(metaData.getSignals())
+                            .withTriggers(metaData.isStartable(), metaData.isDynamic(), metaData.getTriggers())
+                            .withTransaction(isTransactionEnabled(this, context()))
+                            .withFaultTolerance(isFaultToleranceEnabled(context()));
 
-                rgs.add(processResourceGenerator);
+                    rgs.add(processResourceGenerator);
+                }
             }
 
             // wiring events
             for (TriggerMetaData trigger : currentNormalizedTriggers) {
                 // generate message consumers for processes with message start events
                 if (trigger.getType().equals(TriggerMetaData.TriggerType.ConsumeMessage)) {
+                    if (!extension.map(e -> e.consumesStartMessages(workFlowProcess)).orElse(true)) {
+                        LOGGER.debug("Skipping consumer trigger {} of {}, another definition of the id consumes it", trigger, workFlowProcess.getId());
+                        continue;
+                    }
                     LOGGER.debug("Processing consumer trigger {}", trigger);
                     MessageConsumerGenerator messageConsumerGenerator =
                             megs.computeIfAbsent(new ProcessCloudEventMeta(workFlowProcess.getId(), trigger), k -> new MessageConsumerGenerator(
